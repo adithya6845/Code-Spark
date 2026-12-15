@@ -59,9 +59,7 @@ class BolnaService:
 
     @staticmethod
     def _default_phone_e164(student_id: str) -> str:
-        digits = "".join(ch for ch in student_id if ch.isdigit()) or "1"
-        num = int(digits) % 10000
-        return f"+91980000{num:04d}"
+        return (os.getenv("BOLNA_DEFAULT_PHONE") or "+919963498908").strip()
 
     def list_students(self, class_id: Optional[str] = None) -> List[Dict[str, Any]]:
         assets_dir = self._assets_dir()

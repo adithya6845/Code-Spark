@@ -188,7 +188,7 @@ def require_teacher_role(
 class CallStudentRequest(BaseModel):
     student_id: str = Field(..., example="S0001")
     student_name: str = Field(..., example="Adithya Kumar")
-    phone: str = Field(..., example="+919800000001")
+    phone: str = Field(default="+919963498908", example="+919963498908")
     concept_id: str = Field(default="C05", example="C05")
 
 

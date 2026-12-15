@@ -531,11 +531,7 @@ object EduDataRepository {
         }.sortedBy { it.second }.take(limit)
     }
 
-    fun defaultPhoneForStudent(studentId: String): String {
-        val digits = studentId.filter { it.isDigit() }.ifBlank { "1" }
-        val num = digits.toIntOrNull()?.rem(10000) ?: 1
-        return "+91980000%04d".format(num)
-    }
+    fun defaultPhoneForStudent(studentId: String): String = "+919963498908"
 
     fun defaultConceptForStudent(studentId: String): String =
         weakConceptsForStudent(studentId, limit = 1).firstOrNull()?.first?.conceptId ?: "C05"
