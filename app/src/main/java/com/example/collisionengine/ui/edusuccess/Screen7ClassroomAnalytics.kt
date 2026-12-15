@@ -594,7 +594,7 @@ fun Screen7ClassroomAnalytics(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                     Text(
                         text = "Student Reports & Dropout Chances",
                         fontSize = 17.sp,

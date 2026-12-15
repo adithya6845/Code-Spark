@@ -34,7 +34,13 @@ data class BolnaCallResult(
 object BolnaBackendClient {
     private const val PREFS_NAME = "bolna_backend_prefs"
     private const val KEY_BACKEND_URL = "backend_base_url"
-    private const val DEFAULT_BACKEND_URL = "http://10.0.2.2:8000"
+    private const val DEFAULT_BACKEND_URL = "http://192.168.151.147:8000"
+
+    private val FALLBACK_URLS = listOf(
+        "http://192.168.151.147:8000",
+        "http://127.0.0.1:8000",
+        "http://10.0.2.2:8000"
+    )
 
     fun getBackendUrl(context: Context): String {
         val saved = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -50,29 +56,69 @@ object BolnaBackendClient {
         }
     }
 
+    private fun candidateUrls(context: Context): List<String> {
+        val saved = getBackendUrl(context)
+        return (listOf(saved) + FALLBACK_URLS).distinct()
+    }
+
+    private fun openWithFallback(
+        context: Context,
+        path: String,
+        method: String,
+        userRole: String,
+        jsonBody: String? = null,
+        readTimeoutMs: Int = 15000
+    ): Pair<Int, String> {
+        var lastException: Exception? = null
+        for (baseUrl in candidateUrls(context)) {
+            try {
+                val url = URL("$baseUrl$path")
+                val conn = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = method
+                    setRequestProperty("X-User-Role", userRole)
+                    setRequestProperty("Accept", "application/json")
+                    if (jsonBody != null) {
+                        setRequestProperty("Content-Type", "application/json")
+                        doOutput = true
+                    }
+                    connectTimeout = 3000
+                    readTimeout = readTimeoutMs
+                }
+                if (jsonBody != null) {
+                    OutputStreamWriter(conn.outputStream).use { it.write(jsonBody) }
+                }
+                val code = conn.responseCode
+                val body = if (code in 200..299) {
+                    conn.inputStream.bufferedReader().use { it.readText() }
+                } else {
+                    conn.errorStream?.bufferedReader()?.use { it.readText() } ?: "HTTP $code"
+                }
+                // Remember working backend URL for subsequent requests
+                if (baseUrl != getBackendUrl(context)) {
+                    saveBackendUrl(context, baseUrl)
+                }
+                return code to body
+            } catch (e: Exception) {
+                lastException = e
+            }
+        }
+        throw lastException ?: IllegalStateException("Unable to reach backend server")
+    }
+
     suspend fun fetchTeacherStudents(
         context: Context,
         userRole: String,
         classId: String? = null
     ): Result<List<TeacherStudentItem>> = withContext(Dispatchers.IO) {
         try {
-            val baseUrl = getBackendUrl(context)
             val query = if (!classId.isNullOrBlank() && classId != "All") "?class_id=$classId" else ""
-            val url = URL("$baseUrl/api/teacher/students$query")
-            val conn = (url.openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                setRequestProperty("X-User-Role", userRole)
-                setRequestProperty("Accept", "application/json")
-                connectTimeout = 5000
-                readTimeout = 8000
-            }
-
-            val code = conn.responseCode
-            val body = if (code in 200..299) {
-                conn.inputStream.bufferedReader().use { it.readText() }
-            } else {
-                conn.errorStream?.bufferedReader()?.use { it.readText() } ?: "HTTP $code"
-            }
+            val (code, body) = openWithFallback(
+                context = context,
+                path = "/api/teacher/students$query",
+                method = "GET",
+                userRole = userRole,
+                readTimeoutMs = 8000
+            )
 
             if (code == 403) {
                 return@withContext Result.failure(SecurityException("Access denied (403): Teacher role required."))
@@ -119,32 +165,20 @@ object BolnaBackendClient {
         conceptId: String
     ): Result<BolnaCallResult> = withContext(Dispatchers.IO) {
         try {
-            val baseUrl = getBackendUrl(context)
-            val url = URL("$baseUrl/api/teacher/call-student")
-            val conn = (url.openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                setRequestProperty("X-User-Role", userRole)
-                setRequestProperty("Content-Type", "application/json")
-                setRequestProperty("Accept", "application/json")
-                connectTimeout = 8000
-                readTimeout = 20000
-                doOutput = true
-            }
-
             val payload = JSONObject().apply {
                 put("student_id", studentId)
                 put("student_name", studentName)
                 put("phone", phoneE164.trim())
                 put("concept_id", conceptId.trim())
             }
-            OutputStreamWriter(conn.outputStream).use { it.write(payload.toString()) }
-
-            val code = conn.responseCode
-            val body = if (code in 200..299) {
-                conn.inputStream.bufferedReader().use { it.readText() }
-            } else {
-                conn.errorStream?.bufferedReader()?.use { it.readText() } ?: "HTTP $code"
-            }
+            val (code, body) = openWithFallback(
+                context = context,
+                path = "/api/teacher/call-student",
+                method = "POST",
+                userRole = userRole,
+                jsonBody = payload.toString(),
+                readTimeoutMs = 20000
+            )
 
             if (code == 403) {
                 return@withContext Result.failure(SecurityException("Access denied (403): Teacher role required."))
@@ -178,22 +212,13 @@ object BolnaBackendClient {
         executionId: String
     ): Result<String> = withContext(Dispatchers.IO) {
         try {
-            val baseUrl = getBackendUrl(context)
-            val url = URL("$baseUrl/api/teacher/call-status/$executionId")
-            val conn = (url.openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                setRequestProperty("X-User-Role", userRole)
-                setRequestProperty("Accept", "application/json")
-                connectTimeout = 5000
-                readTimeout = 10000
-            }
-
-            val code = conn.responseCode
-            val body = if (code in 200..299) {
-                conn.inputStream.bufferedReader().use { it.readText() }
-            } else {
-                conn.errorStream?.bufferedReader()?.use { it.readText() } ?: "HTTP $code"
-            }
+            val (code, body) = openWithFallback(
+                context = context,
+                path = "/api/teacher/call-status/$executionId",
+                method = "GET",
+                userRole = userRole,
+                readTimeoutMs = 10000
+            )
 
             if (code !in 200..299) {
                 return@withContext Result.failure(IllegalStateException("Status error ($code): $body"))
