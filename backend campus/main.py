@@ -1,11 +1,12 @@
 import os
 import uvicorn
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from typing import List, Dict, Any, Optional
 from dotenv import load_dotenv
 
+from services.bolna import bolna_service
 from services.genie import genie_service
 
 load_dotenv()
@@ -167,6 +168,83 @@ async def simulate_scenario(request: SimulateRequest):
         ],
         genie_insights="Databricks Genie verified data cross-matching between IoT sensor telemetry and CV edge processing.",
     )
+
+
+# ── Teacher-Only Bolna Calling Endpoints (Server-Side Role Enforcement) ──
+
+
+def require_teacher_role(
+    x_user_role: Optional[str] = Header(default=None, alias="X-User-Role"),
+) -> str:
+    """Rejects any role other than Teacher on the server."""
+    if not x_user_role or x_user_role.strip().lower() != "teacher":
+        raise HTTPException(
+            status_code=403,
+            detail="Access denied: Only Teacher role can access student call dashboard.",
+        )
+    return "Teacher"
+
+
+class CallStudentRequest(BaseModel):
+    student_id: str = Field(..., example="S0001")
+    student_name: str = Field(..., example="Adithya Kumar")
+    phone: str = Field(..., example="+919800000001")
+    concept_id: str = Field(default="C05", example="C05")
+
+
+@app.get("/api/teacher/students")
+async def teacher_list_students(
+    class_id: Optional[str] = None,
+    _role: str = Depends(require_teacher_role),
+):
+    students = bolna_service.list_students(class_id=class_id)
+    return {
+        "status": "success",
+        "role": _role,
+        "bolna_configured": bolna_service.is_configured(),
+        "students": students,
+    }
+
+
+@app.post("/api/teacher/call-student")
+async def teacher_call_student(
+    request: CallStudentRequest,
+    _role: str = Depends(require_teacher_role),
+):
+    try:
+        record = await bolna_service.call_student(
+            student_id=request.student_id,
+            student_name=request.student_name,
+            phone=request.phone,
+            concept_id=request.concept_id,
+        )
+        return {
+            "status": "success",
+            "execution_id": record["execution_id"],
+            "call_status": record["status"],
+            "record": record,
+        }
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve))
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=str(e))
+
+
+@app.get("/api/teacher/call-status/{execution_id}")
+async def teacher_call_status(
+    execution_id: str,
+    _role: str = Depends(require_teacher_role),
+):
+    try:
+        record = await bolna_service.get_call_status(execution_id=execution_id)
+        return {
+            "status": "success",
+            "execution_id": record["execution_id"],
+            "call_status": record["status"],
+            "record": record,
+        }
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=str(e))
 
 
 if __name__ == "__main__":

@@ -531,6 +531,15 @@ object EduDataRepository {
         }.sortedBy { it.second }.take(limit)
     }
 
+    fun defaultPhoneForStudent(studentId: String): String {
+        val digits = studentId.filter { it.isDigit() }.ifBlank { "1" }
+        val num = digits.toIntOrNull()?.rem(10000) ?: 1
+        return "+91980000%04d".format(num)
+    }
+
+    fun defaultConceptForStudent(studentId: String): String =
+        weakConceptsForStudent(studentId, limit = 1).firstOrNull()?.first?.conceptId ?: "C05"
+
     /** Subject mastery percentages for a student derived from quiz attempts + grading results. */
     fun subjectMasteryForStudent(studentId: String = selectedStudentId): Map<String, Int> {
         val attempts = _quizAttempts.filter { it.studentId == studentId }

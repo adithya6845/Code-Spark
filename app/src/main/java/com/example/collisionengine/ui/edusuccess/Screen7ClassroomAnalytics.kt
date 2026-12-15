@@ -29,13 +29,18 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.collisionengine.data.edusuccess.EduDataRepository
+import com.example.collisionengine.data.edusuccess.StudentRow
+import com.example.collisionengine.data.network.BolnaBackendClient
 import com.example.collisionengine.ui.theme.*
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 data class MonthPerfEngage(
@@ -50,6 +55,68 @@ fun Screen7ClassroomAnalytics(
     onNavigateBack: () -> Unit,
     onNavigateToRiskAnalysis: () -> Unit
 ) {
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+    val activeRole = EduDataRepository.activeUserRole
+
+    if (activeRole != "Teacher") {
+        Scaffold(
+            containerColor = Color(0xFFF8FAFC),
+            topBar = {
+                EduTopBar(title = "Teacher Portal", onBackClick = onNavigateBack)
+            }
+        ) { innerPadding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .padding(24.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Card(
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Lock,
+                            contentDescription = "Access Restricted",
+                            tint = AlertRed,
+                            modifier = Modifier.size(44.dp)
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = "Teacher Role Required",
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = TextPrimaryLight
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "Only Teacher accounts can access the student roster and Bolna calling dashboard. Current role: $activeRole.",
+                            fontSize = 13.sp,
+                            color = TextSecondaryLight,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Button(
+                            onClick = onNavigateBack,
+                            colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue),
+                            shape = RoundedCornerShape(20.dp)
+                        ) {
+                            Text("Go Back", color = Color.White, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
+
     val isCoreLoaded = EduDataRepository.isCoreLoaded
     val isLogsLoaded = EduDataRepository.isLogsLoaded
     val selectedClass = EduDataRepository.selectedClassId
@@ -60,6 +127,30 @@ fun Screen7ClassroomAnalytics(
     var showCreateAssignmentDialog by remember { mutableStateOf(false) }
     var showSuccessBanner by remember { mutableStateOf(false) }
     var lastCreatedAssignmentTitle by remember { mutableStateOf("") }
+
+    var showServerConfigDialog by remember { mutableStateOf(false) }
+    var callingStudent by remember { mutableStateOf<StudentRow?>(null) }
+    var callErrorBanner by remember { mutableStateOf<String?>(null) }
+    val studentExecutionIds = remember { mutableStateMapOf<String, String>() }
+    val studentCallStatuses = remember { mutableStateMapOf<String, String>() }
+
+    LaunchedEffect(selectedClass, activeRole) {
+        val result = BolnaBackendClient.fetchTeacherStudents(
+            context = context,
+            userRole = activeRole,
+            classId = selectedClass
+        )
+        result.onSuccess { backendStudents ->
+            backendStudents.forEach { item ->
+                if (!item.latestExecutionId.isNullOrBlank()) {
+                    studentExecutionIds[item.studentId] = item.latestExecutionId
+                }
+                if (!item.latestCallStatus.isNullOrBlank()) {
+                    studentCallStatuses[item.studentId] = item.latestCallStatus
+                }
+            }
+        }
+    }
 
     val classOptions = remember(isCoreLoaded) {
         listOf("12A", "11A", "11B", "12B", "All")
@@ -188,29 +279,51 @@ fun Screen7ClassroomAnalytics(
                     }
                 }
 
-                // Notification Bell with unread dot
-                Box(
-                    modifier = Modifier
-                        .size(42.dp)
-                        .clip(CircleShape)
-                        .background(Color.White)
-                        .clickable { onNavigateBack() },
-                    contentAlignment = Alignment.Center
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.Notifications,
-                        contentDescription = "Notifications",
-                        tint = Color(0xFF334155),
-                        modifier = Modifier.size(24.dp)
-                    )
+                    // Backend Server URL Config icon
                     Box(
                         modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(top = 8.dp, end = 8.dp)
-                            .size(8.dp)
+                            .size(40.dp)
                             .clip(CircleShape)
-                            .background(AlertRed)
-                    )
+                            .background(Color.White)
+                            .clickable { showServerConfigDialog = true },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Settings,
+                            contentDescription = "Backend Server Settings",
+                            tint = PrimaryBlue,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+
+                    // Notification Bell with unread dot
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(CircleShape)
+                            .background(Color.White)
+                            .clickable { onNavigateBack() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Notifications,
+                            contentDescription = "Notifications",
+                            tint = Color(0xFF334155),
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(top = 8.dp, end = 8.dp)
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(AlertRed)
+                        )
+                    }
                 }
             }
 
@@ -568,7 +681,35 @@ fun Screen7ClassroomAnalytics(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Students List with Dropout Chances & Academic Report
+            if (!callErrorBanner.isNullOrBlank()) {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFFFEE2E2))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = callErrorBanner ?: "",
+                            fontSize = 12.sp,
+                            color = Color(0xFF991B1B),
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(onClick = { callErrorBanner = null }) {
+                            Icon(Icons.Filled.Close, contentDescription = "Dismiss", tint = Color(0xFF991B1B), modifier = Modifier.size(16.dp))
+                        }
+                    }
+                }
+            }
+
+            // Students List with Grade, Attendance %, Academic Score, Call Student & Call Status
             filteredStudents.take(25).forEach { student ->
                 val risk = EduDataRepository.getRisk(student.studentId)
                 val feat = EduDataRepository.getRiskFeatures(student.studentId)
@@ -586,6 +727,9 @@ fun Screen7ClassroomAnalytics(
                     else -> Color(0xFF15803D)
                 }
 
+                val execId = studentExecutionIds[student.studentId]
+                val callStatus = studentCallStatuses[student.studentId]
+
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -598,88 +742,165 @@ fun Screen7ClassroomAnalytics(
                     colors = CardDefaults.cardColors(containerColor = Color.White),
                     elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
                 ) {
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                            .padding(14.dp)
                     ) {
                         Row(
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.weight(1f)
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(42.dp)
-                                    .clip(CircleShape)
-                                    .background(PrimaryBlue.copy(alpha = 0.12f)),
-                                contentAlignment = Alignment.Center
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
                             ) {
-                                Text(
-                                    text = student.name.take(1).uppercase(),
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = PrimaryBlue
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(42.dp)
+                                        .clip(CircleShape)
+                                        .background(PrimaryBlue.copy(alpha = 0.12f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = student.name.take(1).uppercase(),
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = PrimaryBlue
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.width(12.dp))
+
+                                Column {
+                                    Text(
+                                        text = student.name,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = TextPrimaryLight
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = "Grade ${student.grade} • Class ${student.classId} • ${student.rollNo}",
+                                        fontSize = 11.sp,
+                                        color = TextSecondaryLight
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = "Att: ${feat?.attendancePct?.roundToInt() ?: 75}% • Academic Score: ${feat?.avgAssignmentScore?.roundToInt() ?: 68}%",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = PrimaryBlue
+                                    )
+                                }
                             }
 
-                            Spacer(modifier = Modifier.width(12.dp))
-
-                            Column {
-                                Text(
-                                    text = student.name,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = TextPrimaryLight
-                                )
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = "${student.rollNo} • Class ${student.classId}",
-                                    fontSize = 11.sp,
-                                    color = TextSecondaryLight
-                                )
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = "Att: ${feat?.attendancePct?.roundToInt() ?: 75}% • Score: ${feat?.avgAssignmentScore?.roundToInt() ?: 68}%",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = PrimaryBlue
-                                )
+                            // Dropout Chance Pill
+                            Column(
+                                horizontalAlignment = Alignment.End
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(badgeBg)
+                                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                                ) {
+                                    Text(
+                                        text = "$riskLevel Risk ($riskScorePct%)",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = badgeFg
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Report",
+                                        fontSize = 11.sp,
+                                        color = TextSecondaryLight
+                                    )
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                        contentDescription = null,
+                                        tint = TextSecondaryLight,
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                }
                             }
                         }
 
-                        // Dropout Chance Pill
-                        Column(
-                            horizontalAlignment = Alignment.End
+                        Spacer(modifier = Modifier.height(10.dp))
+                        HorizontalDivider(color = Color(0xFFF1F5F9))
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(badgeBg)
-                                    .padding(horizontal = 10.dp, vertical = 5.dp)
-                            ) {
+                            if (!callStatus.isNullOrBlank()) {
+                                val (statusBg, statusFg) = when (callStatus.lowercase()) {
+                                    "completed" -> Color(0xFFDCFCE7) to Color(0xFF15803D)
+                                    "in-progress" -> Color(0xFFDBEAFE) to Color(0xFF1D4ED8)
+                                    "ringing" -> Color(0xFFFEF3C7) to Color(0xFFB45309)
+                                    else -> Color(0xFFF3E8FF) to Color(0xFF7C3AED)
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(statusBg)
+                                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                                    ) {
+                                        Text(
+                                            text = "Call: $callStatus",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = statusFg
+                                        )
+                                    }
+                                    if (!execId.isNullOrBlank()) {
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Text(
+                                            text = "ID: ${execId.take(18)}...",
+                                            fontSize = 10.sp,
+                                            color = TextSecondaryLight,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            } else {
                                 Text(
-                                    text = "$riskLevel Risk ($riskScorePct%)",
+                                    text = "Bolna AI Voice Outreach",
                                     fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = badgeFg
+                                    color = TextSecondaryLight,
+                                    modifier = Modifier.weight(1f)
                                 )
                             }
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically
+
+                            Button(
+                                onClick = { callingStudent = student },
+                                colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue),
+                                shape = RoundedCornerShape(14.dp),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                                modifier = Modifier.height(34.dp)
                             ) {
-                                Text(
-                                    text = "Report",
-                                    fontSize = 11.sp,
-                                    color = TextSecondaryLight
-                                )
                                 Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                    contentDescription = null,
-                                    tint = TextSecondaryLight,
-                                    modifier = Modifier.size(12.dp)
+                                    imageVector = Icons.Filled.Call,
+                                    contentDescription = "Call student",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Call student",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
                                 )
                             }
                         }
@@ -708,6 +929,67 @@ fun Screen7ClassroomAnalytics(
                 lastCreatedAssignmentTitle = title
                 showSuccessBanner = true
                 showCreateAssignmentDialog = false
+            }
+        )
+    }
+
+    // ── Call Student via Bolna AI Dialog ──
+    callingStudent?.let { target ->
+        CallStudentBolnaDialog(
+            student = target,
+            defaultPhone = EduDataRepository.defaultPhoneForStudent(target.studentId),
+            defaultConceptId = EduDataRepository.defaultConceptForStudent(target.studentId),
+            onDismiss = { callingStudent = null },
+            onStartCall = { phoneE164, conceptId ->
+                callingStudent = null
+                callErrorBanner = null
+                studentCallStatuses[target.studentId] = "queued"
+                coroutineScope.launch {
+                    val res = BolnaBackendClient.callStudent(
+                        context = context,
+                        userRole = activeRole,
+                        studentId = target.studentId,
+                        studentName = target.name,
+                        phoneE164 = phoneE164,
+                        conceptId = conceptId
+                    )
+                    res.onSuccess { call ->
+                        studentExecutionIds[target.studentId] = call.executionId
+                        studentCallStatuses[target.studentId] = call.status
+                        // Poll Bolna execution status through queued -> ringing -> in-progress -> completed
+                        var currentStatus = call.status
+                        repeat(30) {
+                            if (currentStatus in setOf("completed", "failed", "error", "no-answer", "busy")) {
+                                return@repeat
+                            }
+                            delay(4000)
+                            val poll = BolnaBackendClient.getCallStatus(
+                                context = context,
+                                userRole = activeRole,
+                                executionId = call.executionId
+                            )
+                            poll.onSuccess { updated ->
+                                currentStatus = updated
+                                studentCallStatuses[target.studentId] = updated
+                            }
+                        }
+                    }.onFailure { err ->
+                        studentCallStatuses.remove(target.studentId)
+                        callErrorBanner = err.message ?: "Failed to initiate Bolna call"
+                    }
+                }
+            }
+        )
+    }
+
+    // ── Backend Server URL Config Dialog ──
+    if (showServerConfigDialog) {
+        BackendUrlConfigDialog(
+            initialUrl = BolnaBackendClient.getBackendUrl(context),
+            onDismiss = { showServerConfigDialog = false },
+            onSave = { newUrl ->
+                BolnaBackendClient.saveBackendUrl(context, newUrl)
+                showServerConfigDialog = false
             }
         )
     }
@@ -1091,6 +1373,132 @@ fun CreateAssignmentDialog(
         dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text("Cancel", color = TextSecondaryLight)
+            }
+        }
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CallStudentBolnaDialog(
+    student: StudentRow,
+    defaultPhone: String,
+    defaultConceptId: String,
+    onDismiss: () -> Unit,
+    onStartCall: (phoneE164: String, conceptId: String) -> Unit
+) {
+    var phone by remember(student.studentId) { mutableStateOf(defaultPhone) }
+    var conceptId by remember(student.studentId) { mutableStateOf(defaultConceptId) }
+    var validationError by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Call, contentDescription = null, tint = PrimaryBlue)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Call ${student.name}", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Places an outbound Bolna Voice AI call from your backend server.",
+                    fontSize = 12.sp,
+                    color = TextSecondaryLight
+                )
+                OutlinedTextField(
+                    value = phone,
+                    onValueChange = {
+                        phone = it
+                        validationError = null
+                    },
+                    label = { Text("Student Phone (E.164)") },
+                    placeholder = { Text("+919876543210") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                )
+                OutlinedTextField(
+                    value = conceptId,
+                    onValueChange = { conceptId = it },
+                    label = { Text("Concept ID") },
+                    placeholder = { Text("C05") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                )
+                if (validationError != null) {
+                    Text(
+                        text = validationError ?: "",
+                        fontSize = 12.sp,
+                        color = AlertRed
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val trimmed = phone.trim()
+                    if (!Regex("^\\+[1-9]\\d{6,14}$").matches(trimmed)) {
+                        validationError = "Enter a valid E.164 number (e.g. +919876543210)"
+                    } else {
+                        onStartCall(trimmed, conceptId.trim().ifBlank { "C05" })
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Text("Call student", fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel", color = TextSecondaryLight)
+            }
+        }
+    )
+}
+
+@Composable
+fun BackendUrlConfigDialog(
+    initialUrl: String,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit
+) {
+    var url by remember { mutableStateOf(initialUrl) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Backend Server URL", fontWeight = FontWeight.Bold, fontSize = 17.sp) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Use http://10.0.2.2:8000 for Android Emulator or http://<YOUR-PC-IP>:8000 on a real device.",
+                    fontSize = 12.sp,
+                    color = TextSecondaryLight
+                )
+                OutlinedTextField(
+                    value = url,
+                    onValueChange = { url = it },
+                    label = { Text("Backend URL") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSave(url) },
+                colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
+            ) {
+                Text("Save")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
             }
         }
     )
