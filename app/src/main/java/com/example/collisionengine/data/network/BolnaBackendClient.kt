@@ -34,10 +34,11 @@ data class BolnaCallResult(
 object BolnaBackendClient {
     private const val PREFS_NAME = "bolna_backend_prefs"
     private const val KEY_BACKEND_URL = "backend_base_url"
-    private const val DEFAULT_BACKEND_URL = "http://192.168.151.147:8000"
+    private const val DEFAULT_BACKEND_URL = "https://accurate-enjoy-geography-excess.trycloudflare.com"
 
     private val FALLBACK_URLS = listOf(
-        "http://192.168.151.147:8000",
+        "https://accurate-enjoy-geography-excess.trycloudflare.com",
+        "http://10.235.8.234:8000",
         "http://127.0.0.1:8000",
         "http://10.0.2.2:8000"
     )
@@ -58,7 +59,7 @@ object BolnaBackendClient {
 
     private fun candidateUrls(context: Context): List<String> {
         val saved = getBackendUrl(context)
-        return (listOf(saved) + FALLBACK_URLS).distinct()
+        return (FALLBACK_URLS + listOf(saved)).distinct()
     }
 
     private fun openWithFallback(
