@@ -15,13 +15,13 @@
       display: flex;
       flex-direction: column;
       align-items: center;
-      justify-content: center;
+      justify-content: flex-start;
       overflow-x: hidden;
     }
     .container {
       width: 100%;
       min-height: 100%;
-      padding: 16px;
+      padding: 14px 16px 24px 16px;
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -58,13 +58,31 @@
       max-width: 300px;
       line-height: 1.4;
     }
+    .start-call-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 12px 24px;
+      border-radius: 999px;
+      border: none;
+      background: linear-gradient(135deg, #2563EB, #00D2FF);
+      color: #FFFFFF;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 6px 20px rgba(0, 210, 255, 0.28);
+    }
+    .start-call-btn:active {
+      transform: scale(0.97);
+    }
     .widget-host {
       width: 100%;
       flex: 1;
       display: flex;
       align-items: center;
       justify-content: center;
-      min-height: 180px;
+      min-height: 220px;
       position: relative;
     }
     .offline-msg {
@@ -87,12 +105,18 @@
       <span id="statusText">Connecting ElevenLabs Teacher Agent...</span>
     </div>
     <p class="hint" id="hintText">
-      Tap the voice widget below to start speaking with your AI Teacher.
+      Tap <strong>Start a Call</strong> below to speak with your AI Teacher.
     </p>
+    <button class="start-call-btn" id="startCallBtn" onclick="startElevenLabsCall()">
+      <span>📞</span>
+      <span>Start a Call</span>
+    </button>
     <div class="widget-host">
       <elevenlabs-convai
         agent-id="agent_4101m9w1fcy0eewt6p93nvewkwmf"
         variant="expanded"
+        placement="bottom"
+        default-expanded="true"
       ></elevenlabs-convai>
     </div>
     <div class="offline-msg" id="offlineMsg">
@@ -100,13 +124,41 @@
     </div>
   </div>
 
+  <script>
+    function onWidgetScriptLoaded() {
+      document.getElementById('statusText').textContent = 'ElevenLabs Teacher Agent Ready';
+    }
+
+    function onWidgetScriptError() {
+      document.getElementById('statusText').textContent = 'Offline / Script Unavailable';
+      document.getElementById('offlineMsg').style.display = 'block';
+    }
+
+    function startElevenLabsCall() {
+      var widget = document.querySelector('elevenlabs-convai');
+      if (widget && widget.shadowRoot) {
+        var buttons = Array.prototype.slice.call(widget.shadowRoot.querySelectorAll('button'));
+        var callBtn = buttons.find(function(b) {
+          var txt = ((b.innerText || '') + ' ' + (b.getAttribute('aria-label') || '')).toLowerCase();
+          return txt.indexOf('start a call') !== -1 || txt.indexOf('call') !== -1 || txt.indexOf('start') !== -1;
+        }) || buttons[0];
+        if (callBtn) {
+          callBtn.click();
+          document.getElementById('statusText').textContent = 'Starting Voice Call...';
+          return true;
+        }
+      }
+      document.getElementById('statusText').textContent = 'Widget initializing, please tap again...';
+      return false;
+    }
+  </script>
+
   <script
     src="https://unpkg.com/@elevenlabs/convai-widget-embed"
     async
     type="text/javascript"
-    onload="document.getElementById('statusText').textContent='ElevenLabs Teacher Agent Ready';"
-    onerror="document.getElementById('statusText').textContent='Offline / Script Unavailable'; document.getElementById('offlineMsg').style.display='block';"
+    onload="onWidgetScriptLoaded()"
+    onerror="onWidgetScriptError()"
   ></script>
 </body>
 </html>
-

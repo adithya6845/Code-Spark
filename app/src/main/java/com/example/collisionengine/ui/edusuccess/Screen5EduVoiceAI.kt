@@ -2,7 +2,9 @@ package com.example.collisionengine.ui.edusuccess
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
 import android.webkit.WebSettings
@@ -20,8 +22,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -66,6 +70,7 @@ fun Screen5EduVoiceAI(
     }
     var robotSpeech by remember { mutableStateOf("Let's solve a problem together!") }
     var reloadTrigger by remember { mutableIntStateOf(0) }
+    var startCallTrigger by remember { mutableIntStateOf(0) }
 
     var hasAudioPermission by remember {
         mutableStateOf(
@@ -128,7 +133,7 @@ fun Screen5EduVoiceAI(
             EduVoiceRobotAvatar(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(130.dp),
+                    .height(96.dp),
                 isTalking = isListening || activeMode == "Live Teacher"
             )
 
@@ -213,8 +218,67 @@ fun Screen5EduVoiceAI(
                 ) {
                     ElevenLabsVoiceWebView(
                         modifier = Modifier.fillMaxSize(),
-                        reloadTrigger = reloadTrigger
+                        reloadTrigger = reloadTrigger,
+                        startCallTrigger = startCallTrigger
                     )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // Prominent Start a Call + Browser Fallback Controls
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Button(
+                        onClick = {
+                            if (!hasAudioPermission) {
+                                permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                            } else {
+                                startCallTrigger++
+                            }
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp),
+                        shape = RoundedCornerShape(24.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Call,
+                            contentDescription = "Start a Call",
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Start a Call",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                    }
+
+                    OutlinedButton(
+                        onClick = {
+                            val intent = Intent(
+                                Intent.ACTION_VIEW,
+                                Uri.parse("https://elevenlabs.io/app/talk-to?agent_id=agent_4101m9w1fcy0eewt6p93nvewkwmf")
+                            )
+                            context.startActivity(intent)
+                        },
+                        modifier = Modifier.height(48.dp),
+                        shape = RoundedCornerShape(24.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, AccentCyan.copy(alpha = 0.5f))
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.OpenInNew,
+                            contentDescription = "Open in Browser",
+                            tint = AccentCyan,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             } else {
                 // Interactive Practice & CSV Voice Sessions Log
@@ -386,7 +450,8 @@ fun Screen5EduVoiceAI(
 @Composable
 fun ElevenLabsVoiceWebView(
     modifier: Modifier = Modifier,
-    reloadTrigger: Int = 0
+    reloadTrigger: Int = 0,
+    startCallTrigger: Int = 0
 ) {
     val context = LocalContext.current
     val htmlContent = remember {
@@ -394,6 +459,8 @@ fun ElevenLabsVoiceWebView(
     }
 
     var webViewInstance by remember { mutableStateOf<WebView?>(null) }
+    var lastReload by remember { mutableIntStateOf(0) }
+    var lastStartCall by remember { mutableIntStateOf(0) }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -447,7 +514,8 @@ fun ElevenLabsVoiceWebView(
             }
         },
         update = { webView ->
-            if (reloadTrigger > 0) {
+            if (reloadTrigger > lastReload) {
+                lastReload = reloadTrigger
                 webView.loadDataWithBaseURL(
                     "https://edusuccess.ai/",
                     htmlContent,
@@ -455,6 +523,10 @@ fun ElevenLabsVoiceWebView(
                     "UTF-8",
                     null
                 )
+            }
+            if (startCallTrigger > lastStartCall) {
+                lastStartCall = startCallTrigger
+                webView.evaluateJavascript("javascript:startElevenLabsCall();", null)
             }
         }
     )
