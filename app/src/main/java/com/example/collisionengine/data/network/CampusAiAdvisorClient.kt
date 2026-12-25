@@ -45,7 +45,7 @@ object CampusAiAdvisorClient {
     /**
      * Executes the AI query cascade:
      * 1. Databricks Genie Agent (if configured and returns a valid answer)
-     * 2. User OpenAI API Key (sk-vHBcAiFknURAPLsllx3Vbeh5Ic5u9r8K73H6lv37yWlVUA4j)
+     * 2. User OpenAI API key, if configured
      * 3. NVIDIA NIM API Key (nvidia/nemotron-3.5-super-vl-120b-a12b)
      * 4. Smart Local Fallback
      */

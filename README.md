@@ -1,135 +1,105 @@
-# Campus Connect 🎓🤝
+# Code-Spark
 
-> **Empowering Intelligent Campus Discovery & Peer Collisions**  
-> *Formerly known as The Collision Engine*
+Code-Spark contains an Android prototype branded **EduSuccess AI**, with a Campus Connect discovery flow, and a separate Python FastAPI backend for campus queries and teacher voice-call workflows. The Android app is the primary application; the backend can be run independently.
 
-Campus Connect is a native Android mobile application designed to facilitate meaningful peer and faculty discovery on university campuses. Moving away from traditional keyword search or basic messaging UI, Campus Connect leverages **Databricks Genie AI Engine** & **NVIDIA NIM APIs** to compute **"Collision Scores"** across academic research, placement preparation, methodologies, and technical hardware domains.
+The repository includes demo data and prototype screens. Provider-backed actions require the relevant third-party credentials and services; not every screen or integration is a production-ready service.
 
----
+## What is implemented
 
-## 🌟 Key Features
+### Android app
 
-- **🔬 Research Collisions:**  
-  Find peers, researchers, and faculty working on overlapping research topics, hardware components (e.g., Raspberry Pi, Jetson Nano, FPGA), AI domains, and methodologies.
+The native Kotlin/Jetpack Compose app starts at the EduSuccess AI onboarding screen. Its navigation includes sign-in/role selection and student learning, voice-assistant, assignment-grading, progress, classroom analytics, student-risk, intervention, institution-management, offline-mode, prediction-report, and celebration screens. A Campus Bot entry opens the Campus Connect research/discovery flow, with result, match explanation, conversation-starter, and chat screens.
 
-- **💼 Placement Collisions:**  
-  Discover seniors and peers who have interviewed at target tech companies for specific roles (e.g., Software Engineer, Data Scientist, ML Engineer), providing role insights and interview prep guidance.
+EduSuccess data is loaded from CSV files in `app/src/main/assets`; campus profile, project, placement, and research data is loaded from JSON assets. The repository code identifies the EduSuccess CSV datasets as synthetic demo data. AI-related app flows use configured Databricks, OpenAI, or NVIDIA providers where available and include local fallback behavior in the relevant clients.
 
-- **🤖 Databricks Genie & NVIDIA AI Integration:**  
-  Leverages natural language querying via Databricks Genie space search and NVIDIA AI models to process complex domain queries and generate context-rich match explanations.
+### FastAPI backend
 
-- **💡 Explainable AI Match Scores:**  
-  Provides transparent match percentages and broken-down explanations detailing *why* two candidates match (shared methodologies, overlapping technical domains, target company overlap).
+`backend campus/main.py` exposes:
 
-- **💬 AI Icebreaker & Conversation Starter:**  
-  Automatically generates personalized, contextual introductory messages to help students initiate outreach via LinkedIn, Email, or In-App Chat.
+- `GET /` and `GET /api/health` for service status.
+- `POST /api/ask` for a natural-language campus query. The Genie service uses Databricks when configured and otherwise returns a simulated response.
+- `POST /api/simulate` for a demo scenario response.
+- `GET /api/teacher/students`, `POST /api/teacher/call-student`, and `GET /api/teacher/call-status/{execution_id}` for the Bolna voice workflow and the included student CSV data.
 
-- **🧪 Interactive Collision Simulator:**  
-  Allows students and researchers to simulate custom matching metrics and visualize how collision scores are computed across dynamic query parameters.
+The Android app has its own provider clients; this backend is a separately runnable service. The teacher routes currently check an `X-User-Role` header only. That caller-supplied value is not authentication or authorization suitable for a deployed service; do not expose these routes as protected endpoints without adding a real identity/authorization layer.
 
-- **👍 Feedback Loop & Rating System:**  
-  Built-in match rating system (thumbs up/down) to continuously evaluate and optimize matching recommendations.
+## Requirements
 
----
+- Android Studio with Android SDK Platform 35 installed.
+- JDK 21 for the Gradle daemon (the app source/target compatibility is Java 17).
+- Python 3 and pip for the backend (dependencies are pinned in `backend campus/requirements.txt`; the repository does not declare a minimum Python version).
 
-## 📐 Architecture Flowchart
+The Android module targets SDK 35 and supports API 26 and newer. The checked-in Gradle wrapper uses Gradle 8.9.
 
-```mermaid
-graph TD
-    A[User Opens App] --> B{Select Domain}
-    B -->|Research| C[Enter Research Query / Topic]
-    B -->|Placement| D[Enter Company / Role Query]
-    
-    C --> E[FastAPI Backend / Databricks Genie AI Engine]
-    D --> E
-    
-    E -->|Computes Collision Score| F[Results Screen]
-    F --> G[List of Match Cards]
-    
-    G -->|Tap Profile| H[Explanation Screen]
-    H --> I[Review AI Match Breakdown & Score]
-    
-    I -->|Tap Connect| J[AI Conversation Starter]
-    J --> K[Generate Intro Message]
-    
-    K --> L{Connect Via}
-    L --> M[LinkedIn Deep Link]
-    L --> N[Email Client]
-    L --> O[In-App Chat via Supabase]
-```
+## Run the Android app
 
----
+1. Open this repository root in Android Studio and allow Gradle sync to complete.
+2. Select an API 26+ emulator or connected device and run the `app` configuration.
 
-## 🏗️ Project Architecture
+Alternatively, from the repository root:
 
-```
-CampusConnect--Databricks/
-├── app/                        # Android Client (Kotlin / Jetpack Compose)
-│   └── src/main/java/com/example/collisionengine/
-│       ├── data/               # Models, Local Datasets & Network Clients (Databricks, NVIDIA)
-│       └── ui/                 # Jetpack Compose Screens (Home, Research, Placement, Results, etc.)
-├── backend campus/             # Python FastAPI Backend
-│   ├── main.py                 # REST API Endpoints & Matching Service
-│   ├── services/genie.py       # Databricks Genie AI Integration
-│   └── test_genie.py           # Unit tests & verification
-├── dataset/                    # Academic & Placement JSON Datasets
-│   ├── Faculty.json            # Faculty research profiles & papers
-│   ├── Placement.json          # Placement interview experiences & target roles
-│   ├── Projects.json           # Student projects & hardware stack
-│   ├── Research.json           # Research topics & domain mappings
-│   └── Students.json           # Student profiles, skills & interests
-└── README.md
-```
-
----
-
-## 🛠️ Tech Stack & Requirements
-
-### **Mobile App (Android)**
-- **Language:** Kotlin
-- **UI Framework:** Jetpack Compose (Material Design 3)
-- **Architecture:** MVVM (Model-View-ViewModel) + StateFlow
-- **Minimum SDK:** API 24 (Android 7.0)
-- **Target / Compile SDK:** API 35
-- **Build System:** Gradle (Kotlin DSL, Java 17)
-
-### **Backend & AI Engine**
-- **Language:** Python 3.11+
-- **Framework:** FastAPI / Uvicorn
-- **AI Integration:** Databricks Genie Space API & NVIDIA NIM API
-- **Dataset Storage:** Structured JSON Datasets / Databricks Delta Tables
-
----
-
-## 🚀 How to Setup & Run
-
-### 1. **Clone the Repository**
 ```bash
-git clone https://github.com/adithya6845/campusconnect.git
-cd campusconnect
+./gradlew :app:assembleDebug
 ```
 
-### 2. **Run Backend (FastAPI)**
+On Windows, use `gradlew.bat :app:assembleDebug`. Android SDK Platform 35 must be installed and Android Studio/Gradle must be able to locate the SDK.
+
+### Optional Android provider configuration
+
+The Gradle build reads these values from the root `local.properties` file or the corresponding environment variables:
+
+- `DATABRICKS_HOST`
+- `DATABRICKS_TOKEN`
+- `DATABRICKS_SPACE_ID`
+- `OPENAI_API_KEY`
+- `NVIDIA_API_KEY`
+
+Only configure credentials when you intend to use the corresponding live integrations. `local.properties` is ignored by Git; do not commit credentials or place them in source files. Provider-dependent actions may use their implemented local fallback when credentials are absent or a provider request fails.
+
+## Run the FastAPI backend
+
+From the repository root:
+
 ```bash
 cd "backend campus"
-pip install -r requirements.txt
+python3 -m venv .venv
+# Activate the environment: source .venv/bin/activate (Linux/macOS)
+# On Windows: .venv\Scripts\activate
+python -m pip install -r requirements.txt
+cp .env.example .env
+```
+
+Edit `.env` only for integrations you plan to use, replacing example values with your own credentials. Then start the service:
+
+```bash
 python main.py
 ```
 
-### 3. **Run Android App**
-1. Open **Android Studio** (Jellyfish or newer recommended).
-2. Select **File -> Open** and choose the `CampusConnect` directory.
-3. Verify JDK version under **Settings -> Build, Execution, Deployment -> Build Tools -> Gradle** is set to **Java 17**.
-4. Sync Gradle and click **Run 'app'** (`Shift + F10`) on an emulator or connected Android device.
+By default, the backend listens on `0.0.0.0:8000`; `HOST` and `PORT` can override this. With Databricks credentials omitted, `/api/ask` uses the local simulated Genie response. The teacher call endpoints require `BOLNA_API_KEY` and `BOLNA_AGENT_ID`; actual calls also contact Bolna. Do not commit `.env`.
 
----
+When the server is running, its FastAPI/OpenAPI UI is at `http://localhost:8000/docs`.
 
-## 🗺️ Future Roadmap
-- [ ] **Live Databricks Delta Sharing:** Transition from offline datasets to live Databricks REST API endpoints.
-- [ ] **Real-time WebSockets:** Implement Supabase WebSockets for instant in-app messaging.
-- [ ] **Graph Analytics:** Visual collision network graph showing campus interest clusters.
+## Validation
 
----
+There are no Android unit or instrumentation test sources in the repository. To compile the debug app (with Android SDK 35 installed), run:
 
-## 📜 License
-Distributed under the MIT License.
+```bash
+./gradlew :app:assembleDebug
+```
+
+The two Python files named as tests are live provider smoke-test scripts, not isolated unit tests: `backend campus/test_genie.py` contacts Databricks, and `test_nvidia_api.py` contacts NVIDIA and may prompt for a key. Do not run them without the appropriate credentials and an intention to make those external requests. A dependency-free backend syntax check is:
+
+```bash
+cd "backend campus"
+python -m compileall -q main.py services
+```
+
+## Main paths
+
+```text
+app/src/main/java/com/example/collisionengine/   Android app, screens, navigation, data, and provider clients
+app/src/main/assets/                              Android CSV and JSON demo assets
+backend campus/main.py                            FastAPI entry point and routes
+backend campus/services/                          Databricks Genie and Bolna integrations
+backend campus/.env.example                       Backend configuration template
+```
